@@ -1,5 +1,5 @@
-function results = simulate_DGP1_beta1_KF_Ltest()
-% SIMULATE_DGP1_BETA1_KF_LTEST
+function results = simulate_DGP1_KF_Ltest(varargin)
+% SIMULATE_DGP1_KF_LTEST
 % Monte Carlo size experiment for the Kinsvater-Fried (2017) L-test
 % under the SAME DGP 1 used for the dCov simulations.
 %
@@ -99,28 +99,21 @@ function results = simulate_DGP1_beta1_KF_Ltest()
 % profile objective is minimized with fminbnd.
 %
 % OUTPUT FILES:
-%   DGP1_beta1_KF_Ltest_summary.xlsx
-%   DGP1_beta1_KF_Ltest_results.csv
-%   DGP1_beta1_KF_Ltest_replications.mat
+%   DGP1_KF_Ltest_summary.xlsx
+%   DGP1_KF_Ltest_results.csv
+%   DGP1_KF_Ltest_replications.mat
 
 %% User settings
 
-numWorkers = 8;
-pool = gcp('nocreate');
-if isempty(pool)
-    parpool('local', numWorkers);
-elseif pool.NumWorkers ~= numWorkers
-    delete(pool);
-    parpool('local', numWorkers);
-end
-
+opt = simulation_run_options(varargin{:});
+numWorkers = simulation_pool(opt.NumWorkers);
 baseSeed = 20260914;
 
 nList = [2000, 5000];
 kByN  = [100,  50; ...
          200, 100];
 
-MC    = 1000;
+MC = opt.MC;
 level = 0.05;
 
 % Kinsvater-Fried recommendation:
@@ -194,7 +187,7 @@ for in = 1:numel(nList)
 
         fprintf('Running n = %d, target k = %d ...\n', n, k);
 
-        parfor rep = 1:MC
+        parfor (rep = 1:MC, numWorkers)
 
             rng(baseSeed + 100000*designID + rep, 'twister');
 
@@ -400,11 +393,11 @@ results = table( ...
 disp(results);
 
 writetable(results, ...
-    'DGP1_beta1_KF_Ltest_summary.xlsx', ...
+    'DGP1_KF_Ltest_summary.xlsx', ...
     'Sheet', 'Summary');
 
 writetable(results, ...
-    'DGP1_beta1_KF_Ltest_results.csv');
+    'DGP1_KF_Ltest_results.csv');
 
 settings = table( ...
     MC, level, numWorkers, baseSeed, ell, ...
@@ -414,10 +407,10 @@ settings = table( ...
         'L_probabilities'});
 
 writetable(settings, ...
-    'DGP1_beta1_KF_Ltest_summary.xlsx', ...
+    'DGP1_KF_Ltest_summary.xlsx', ...
     'Sheet', 'Settings');
 
-save('DGP1_beta1_KF_Ltest_replications.mat', ...
+save('DGP1_KF_Ltest_replications.mat', ...
     'replications', 'results', 'settings', ...
     'nList', 'kByN', 'MC', 'level', ...
     'pGrid', 'wOpt', 'A', 'aWeight', ...
@@ -425,6 +418,7 @@ save('DGP1_beta1_KF_Ltest_replications.mat', ...
 
 %% Plot size
 
+if ~opt.MakePlots, return; end
 figure;
 hold on;
 

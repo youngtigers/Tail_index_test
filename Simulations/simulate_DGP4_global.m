@@ -1,8 +1,8 @@
-function results = simulate_DGP3c_cubic_global_dcov()
-% SIMULATE_DGP3C_CUBIC_GLOBAL_DCOV
-% Monte Carlo for the GLOBAL top-k permutation dCov test under DGP 3c.
+function results = simulate_DGP4_global(varargin)
+% SIMULATE_DGP4_GLOBAL
+% Monte Carlo for the GLOBAL top-k permutation dCov test under DGP 4.
 %
-% DGP 3c: cubic-perturbed rotated interaction
+% DGP 4: cubic-perturbed rotated interaction
 %   X1,X2 iid ~ Unif[-1,1]
 %   h0(X1,X2) = X1*X2 + 0.5*(X2^2-X1^2)
 %   delta = 0.5
@@ -22,7 +22,7 @@ function results = simulate_DGP3c_cubic_global_dcov()
 % the numerical value of w_hat cancels from pairwise distances in Z; it is
 % nevertheless stored for diagnostics.
 %
-% Settings are aligned with the DGP 3c adaptive, K-F, and Wang-Li runs:
+% Settings are aligned with the DGP 4 adaptive, K-F, and Wang-Li runs:
 %   n = 2000, 5000
 %   k = (100,50) for n=2000 and (200,100) for n=5000
 %   theta = 0, 0.5, 1.0, 1.5
@@ -30,20 +30,13 @@ function results = simulate_DGP3c_cubic_global_dcov()
 %   base seed = 2026100814
 %
 % Outputs:
-%   DGP3c_cubic_dcov_global_summary.xlsx
-%   DGP3c_cubic_dcov_global_results.csv
-%   DGP3c_cubic_dcov_global_replications.mat
+%   DGP4_dcov_global_summary.xlsx
+%   DGP4_dcov_global_results.csv
+%   DGP4_dcov_global_replications.mat
 
 %% Settings
-numWorkers = 8;
-pool = gcp('nocreate');
-if isempty(pool)
-    parpool('local',numWorkers);
-elseif pool.NumWorkers ~= numWorkers
-    delete(pool);
-    parpool('local',numWorkers);
-end
-
+opt = simulation_run_options(varargin{:});
+numWorkers = simulation_pool(opt.NumWorkers);
 baseSeed = 2026100814;
 
 nList = [2000,5000];
@@ -55,11 +48,11 @@ delta = 0.5;
 gMin = -121/162;
 gMax = 1;
 
-MC = 1000;
-Rperm = 299;
+MC = opt.MC;
+Rperm = opt.Rperm;
 level = 0.05;
 
-fprintf('DGP 3c: GLOBAL top-k dCov, cubic-perturbed rotated interaction\n');
+fprintf('DGP 4: GLOBAL top-k dCov, cubic-perturbed rotated interaction\n');
 fprintf('g=[X1*X2+0.5*(X2^2-X1^2)+(delta/2)*(X1^3+X2^3)]/(1+delta), delta=%.2f\n',delta);
 fprintf('MC=%d, permutations=%d\n\n',MC,Rperm);
 
@@ -104,10 +97,10 @@ for in = 1:numel(nList)
 
             fprintf('Running n=%d, k=%d, theta=%.2f ...\n',n,k,theta);
 
-            parfor rep = 1:MC
+            parfor (rep = 1:MC, numWorkers)
                 rng(baseSeed + 100000*designID + rep,'twister');
 
-                % ----- Generate DGP 3c -----
+                % ----- Generate DGP 4 -----
                 X1 = 2*rand(n,1)-1;
                 X2 = 2*rand(n,1)-1;
                 U  = rand(n,1);
@@ -174,19 +167,20 @@ results = table( ...
 
 disp(results);
 
-writetable(results,'DGP3c_cubic_dcov_global_summary.xlsx','Sheet','Summary');
-writetable(results,'DGP3c_cubic_dcov_global_results.csv');
+writetable(results,'DGP4_dcov_global_summary.xlsx','Sheet','Summary');
+writetable(results,'DGP4_dcov_global_results.csv');
 
 settings = table(MC,Rperm,level,numWorkers,baseSeed,delta, ...
     'VariableNames', {'MC_replications','permutations','nominal_level', ...
     'parallel_workers','base_seed','delta'});
-writetable(settings,'DGP3c_cubic_dcov_global_summary.xlsx','Sheet','Settings');
+writetable(settings,'DGP4_dcov_global_summary.xlsx','Sheet','Settings');
 
-save('DGP3c_cubic_dcov_global_replications.mat', ...
+save('DGP4_dcov_global_replications.mat', ...
     'replications','results','settings','nList','kByN','thetaList', ...
     'MC','Rperm','level','numWorkers','baseSeed','delta','gMin','gMax','-v7.3');
 
 %% Plot
+if ~opt.MakePlots, return; end
 figure;
 hold on;
 for in = 1:numel(nList)
@@ -201,7 +195,7 @@ end
 yline(level,'--','Nominal 5%','LineWidth',1.1);
 xlabel('\theta');
 ylabel('Rejection probability');
-title('DGP 3c: global top-k dCov power');
+title('DGP 4: global top-k dCov power');
 legend('Location','best');
 grid on;
 hold off;

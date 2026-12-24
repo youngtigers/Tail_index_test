@@ -1,19 +1,16 @@
-function results = simulate_DGP3b_local_J23()
-% SIMULATE_DGP3B_LOCAL_J23
-% DGP 3b: pure interaction alternative with locally balanced dCov.
+function results = simulate_DGP3_local_J23()
+% SIMULATE_DGP3_LOCAL_J23
+% Legacy fixed-grid sensitivity experiment; not used in the current manuscript.
+% DGP 3: proposed dCov test with locally balanced X-windows.
 %
-% DGP 3b:
+% DGP 3:
 %   X1, X2 iid ~ Unif[-1,1]
-%   alpha_theta(X) = 2*exp(theta*X1*X2)
-%   kappa(X) = 1
-%   Y = U^(-1/alpha_theta(X)), U ~ Unif(0,1)
+%   alpha_theta(X) = 2*exp(theta*X1)
+%   kappa(X)       = exp(X2/2)
+%   Y              = {kappa(X)/U}^{1/alpha_theta(X)}, U~Unif(0,1)
 %
-% Hence
-%   P(Y > y | X) = y^(-alpha_theta(X)), y >= 1.
-%
-% The null theta=0 has constant tail exponent alpha0=2.
-% Under theta>0, tail thickness depends on the interaction X1*X2.
-% Neither X1 nor X2 has a first-order linear main effect.
+% X1 affects tail thickness; X2 affects tail frequency only.
+% theta=0 is the null of tail-index homogeneity.
 %
 % LOCAL-WINDOW PROCEDURE:
 %   Run two specifications:
@@ -29,10 +26,10 @@ function results = simulate_DGP3b_local_J23()
 %      is allocated one each to the cells with the largest sample sizes.
 %   5. Within cell j, let w_j be the next local order statistic and form
 %         Z_i^* = log(Y_i/w_j)
-%      for the retained observations.
-%   6. Pool all retained observations across cells, giving exactly k total.
-%   7. Compute dCov between X=(X1,X2) and Z*, and calibrate by GLOBAL
-%      permutation of the pooled Z* values.
+%      for the selected observations.
+%   6. Pool all selected (X1,X2,Z*) observations across cells.
+%   7. Compute multivariate dCov between X=(X1,X2) and Z*, and calibrate
+%      by GLOBAL permutation of the pooled Z* values.
 %
 % Settings:
 %   MC = 1000
@@ -42,12 +39,12 @@ function results = simulate_DGP3b_local_J23()
 %   n=2000: k=100,50
 %   n=5000: k=200,100
 %
-% theta = 0, 0.5, 1.0, 1.5
+% theta = 0, 0.15, 0.30, 0.45
 %
 % Outputs:
-%   DGP3b_dcov_local_J23_summary.xlsx
-%   DGP3b_dcov_local_J23_results.csv
-%   DGP3b_dcov_local_J23_replications.mat
+%   DGP3_dcov_local_J23_summary.xlsx
+%   DGP3_dcov_local_J23_results.csv
+%   DGP3_dcov_local_J23_replications.mat
 
 %% User settings
 numWorkers = 8;
@@ -64,7 +61,7 @@ baseSeed = 20260915;
 nList     = [2000,5000];
 kByN      = [100, 50; ...
              200,100];
-thetaList = [0,0.5,1.0,1.5];
+thetaList = [0,0.15,0.30,0.45];
 
 binsPerCovariateList = [2,3];
 
@@ -72,9 +69,9 @@ MC    = 1000;
 Rperm = 299;
 level = 0.05;
 
-fprintf('DGP 3b: locally balanced dCov test\n');
+fprintf('DGP 3: proposed dCov test with local X-windows\n');
 fprintf('Bins per covariate: 2 or 3, giving 4 or 9 total cells\n');
-fprintf('alpha_theta(X)=2*exp(theta*X1*X2), kappa(X)=1\n');
+fprintf('alpha_theta(X)=2*exp(theta*X1), kappa(X)=exp(X2/2)\n');
 fprintf('MC=%d, permutations=%d\n\n',MC,Rperm);
 
 %% Storage
@@ -145,19 +142,15 @@ for ib = 1:numel(binsPerCovariateList)
                 parfor rep = 1:MC
                     rng(baseSeed + 100000*designID + rep,'twister');
 
-                    % ----- Generate DGP 3b -----
+                    % ----- Generate DGP 3 -----
                     X1 = 2*rand(n,1)-1;
                     X2 = 2*rand(n,1)-1;
                     U  = rand(n,1);
                     U(U==0) = realmin;
 
-                    alpha = 2.*exp(theta.*X1.*X2);
-
-                    if any(alpha<=0)
-                        error('DGP 3b generated a nonpositive tail exponent.');
-                    end
-
-                    Y = U.^(-1./alpha);
+                    alpha = 2.*exp(theta.*X1);
+                    kappa = exp(X2/2);
+                    Y = (kappa./U).^(1./alpha);
 
                     % -----------------------------------------------------
                     % B x B empirical-quantile partition of (X1,X2)
@@ -221,7 +214,7 @@ for ib = 1:numel(binsPerCovariateList)
                         error('Local selection did not produce exactly k observations.');
                     end
 
-                    % ----- Global dCov permutation test -----
+                    % ----- Global dCov permutation test on pooled sample -----
                     pval = dcov_permutation_pvalue_multivariate(Xe,Ze,Rperm);
 
                     pvalues(rep) = pval;
@@ -302,8 +295,8 @@ results = table( ...
 
 disp(results);
 
-writetable(results,'DGP3b_dcov_local_J23_summary.xlsx','Sheet','Summary');
-writetable(results,'DGP3b_dcov_local_J23_results.csv');
+writetable(results,'DGP3_dcov_local_J23_summary.xlsx','Sheet','Summary');
+writetable(results,'DGP3_dcov_local_J23_results.csv');
 
 settings = table( ...
     binsPerCovariateList(:), binsPerCovariateList(:).^2, ...
@@ -316,9 +309,9 @@ settings = table( ...
     'bins_per_covariate','windows','MC_replications','permutations', ...
     'nominal_level','parallel_workers','base_seed'});
 
-writetable(settings,'DGP3b_dcov_local_J23_summary.xlsx','Sheet','Settings');
+writetable(settings,'DGP3_dcov_local_J23_summary.xlsx','Sheet','Settings');
 
-save('DGP3b_dcov_local_J23_replications.mat', ...
+save('DGP3_dcov_local_J23_replications.mat', ...
     'replications','results','settings','nList','kByN','thetaList', ...
     'binsPerCovariateList','MC','Rperm','level', ...
     'numWorkers','baseSeed','-v7.3');
@@ -347,7 +340,7 @@ end
 yline(level,'--','Nominal 5%','LineWidth',1.1);
 xlabel('\theta');
 ylabel('Rejection probability');
-title('DGP 3b interaction: dCov power, B=2 or 3 bins per covariate');
+title('DGP 3: dCov power, B=2 or 3 bins per covariate');
 legend('Location','best');
 grid on;
 hold off;

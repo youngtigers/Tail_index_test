@@ -1,66 +1,51 @@
-function results = simulate_DGP3b()
-% SIMULATE_DGP3B
-% Pilot Monte Carlo experiment for a PURE INTERACTION alternative.
+function results = simulate_DGP3_global(varargin)
+% SIMULATE_DGP3_GLOBAL
+% Monte Carlo power experiment for DGP 3 using the proposed dCov test.
 %
-% DGP 3b:
+% DGP 3:
 %   X1, X2 iid ~ Unif[-1,1]
-%   alpha_theta(X) = 2*exp(theta*X1*X2)
-%   kappa(X) = 1
-%   Y = U^(-1/alpha_theta(X)), U ~ Unif(0,1)
+%   alpha_theta(X) = 2*exp(theta*X1)
+%   kappa(X)       = exp(X2/2)
+%   Y              = {kappa(X)/U}^{1/alpha_theta(X)}, U~Unif(0,1)
 %
-% Hence
-%   P(Y > y | X) = y^(-alpha_theta(X)), y >= 1.
-%
-% The null theta=0 has constant tail exponent alpha0=2.
-% Under theta>0, tail thickness depends on the INTERACTION X1*X2.
-% Neither X1 nor X2 has a first-order linear main effect.
-%
-% This is designed to illustrate the omnibus multivariate feature of dCov:
-% the vector (X1,X2) matters jointly even though a linear main-effects
-% regression can miss the interaction.
+% X1 affects tail thickness; X2 affects tail frequency only.
+% theta=0 is the null of tail-index homogeneity.
 %
 % ORDER-STATISTIC IMPLEMENTATION:
 %   w_hat = Y_(n-k:n), so exactly the largest k observations are used.
-%   Test dCov between X=(X1,X2) and log(Y/w_hat).
+%   The test is dCov between X=(X1,X2) and log(Y/w_hat).
 %
-% Pilot settings:
-%   MC = 100
+% Settings:
+%   MC = 1000
 %   Rperm = 299
 %
 % Tail sizes:
 %   n=2000: k=100,50
 %   n=5000: k=200,100
 %
-% theta = 0, 0.5, 1.0, 1.5
+% theta = 0, 0.15, 0.30, 0.45
 %
 % Outputs:
-%   DGP3b_dcov_summary.xlsx
-%   DGP3b_dcov_results.csv
-%   DGP3b_dcov_replications.mat
+%   DGP3_dcov_global_summary.xlsx
+%   DGP3_dcov_global_results.csv
+%   DGP3_dcov_global_replications.mat
 
 %% User settings
-numWorkers = 48;
-pool = gcp('nocreate');
-if isempty(pool)
-    parpool('local', numWorkers);
-elseif pool.NumWorkers ~= numWorkers
-    delete(pool);
-    parpool('local', numWorkers);
-end
-
+opt = simulation_run_options(varargin{:});
+numWorkers = simulation_pool(opt.NumWorkers);
 baseSeed = 20260914;
 
 nList     = [2000,5000];
 kByN      = [100, 50; ...
              200,100];
-thetaList = [0,0.5,1.0,1.5];
+thetaList = [0,0.15,0.30,0.45];
 
-MC    = 1000;
-Rperm = 299;
+MC = opt.MC;
+Rperm = opt.Rperm;
 level = 0.05;
 
-fprintf('DGP 3b: pure interaction alternative, proposed dCov test\n');
-fprintf('alpha_theta(X)=2*exp(theta*X1*X2), kappa(X)=1\n');
+fprintf('DGP 3: proposed dCov test\n');
+fprintf('alpha_theta(X)=2*exp(theta*X1), kappa(X)=exp(X2/2)\n');
 fprintf('MC=%d, permutations=%d\n\n',MC,Rperm);
 
 %% Storage
@@ -101,17 +86,18 @@ for in=1:numel(nList)
 
             fprintf('Running n=%d, k=%d, theta=%.2f ...\n',n,k,theta);
 
-            parfor rep=1:MC
+            parfor (rep = 1:MC, numWorkers)
                 rng(baseSeed+100000*designID+rep,'twister');
 
-                % ----- Generate DGP 3b -----
+                % ----- Generate DGP 3 -----
                 X1 = 2*rand(n,1)-1;
                 X2 = 2*rand(n,1)-1;
                 U  = rand(n,1);
                 U(U==0) = realmin;
 
-                alpha = 2.*exp(theta.*X1.*X2);
-                Y = U.^(-1./alpha);
+                alpha = 2.*exp(theta.*X1);
+                kappa = exp(X2/2);
+                Y = (kappa./U).^(1./alpha);
 
                 % ----- Select exactly the top k observations -----
                 [Ydesc,order] = sort(Y,'descend');
@@ -164,19 +150,20 @@ results = table( ...
 
 disp(results);
 
-writetable(results,'DGP3b_dcov_summary.xlsx','Sheet','Summary');
-writetable(results,'DGP3b_dcov_results.csv');
+writetable(results,'DGP3_dcov_global_summary.xlsx','Sheet','Summary');
+writetable(results,'DGP3_dcov_global_results.csv');
 
 settings = table(MC,Rperm,level,numWorkers,baseSeed, ...
     'VariableNames', {'MC_replications','permutations','nominal_level', ...
     'parallel_workers','base_seed'});
-writetable(settings,'DGP3b_dcov_summary.xlsx','Sheet','Settings');
+writetable(settings,'DGP3_dcov_global_summary.xlsx','Sheet','Settings');
 
-save('DGP3b_dcov_replications.mat', ...
+save('DGP3_dcov_global_replications.mat', ...
     'replications','results','settings','nList','kByN','thetaList', ...
     'MC','Rperm','level','numWorkers','baseSeed','-v7.3');
 
 %% Plot
+if ~opt.MakePlots, return; end
 figure;
 hold on;
 for in=1:numel(nList)
@@ -191,7 +178,7 @@ end
 yline(level,'--','Nominal 5%','LineWidth',1.1);
 xlabel('\theta');
 ylabel('Rejection probability');
-title('DGP 3b interaction: dCov power');
+title('DGP 3: dCov power');
 legend('Location','best');
 grid on;
 hold off;

@@ -1,6 +1,6 @@
-function results = simulate_DGP3c_cubic_adaptive_probit_interaction_30_075()
-% SIMULATE_DGP3C_CUBIC_ADAPTIVE_PROBIT_INTERACTION_30_075
-% DGP 3c is a misspecified smooth interaction design:
+function results = simulate_DGP4_adaptive_probit_30_075(varargin)
+% SIMULATE_DGP4_ADAPTIVE_PROBIT_30_075
+% DGP 4 is a misspecified smooth interaction design:
 %   h0(X1,X2) = X1*X2 + 0.5*(X2^2 - X1^2),
 %   delta = 0.5,
 %   g(X1,X2) = [h0(X1,X2) + (delta/2)*(X1^3 + X2^3)]/(1+delta),
@@ -24,20 +24,12 @@ function results = simulate_DGP3c_cubic_adaptive_probit_interaction_30_075()
     thisDir = fileparts(mfilename('fullpath'));
     addpath(thisDir);
 
-    numWorkers = 8;
-    pool = gcp('nocreate');
-    if isempty(pool)
-        pool = parpool('local', numWorkers);
-    elseif pool.NumWorkers ~= numWorkers
-        delete(pool);
-        pool = parpool('local', numWorkers);
-    end
-
+    opt = simulation_run_options(varargin{:});
+    numWorkers = simulation_pool(opt.NumWorkers);
     helperFile = fullfile(thisDir, 'adaptive_balanced_dcov_probit_interaction_test.m');
     if exist(helperFile, 'file') ~= 2
         error('adaptive_balanced_dcov_probit_interaction_test.m must be in the same folder.');
     end
-    addAttachedFiles(pool, helperFile);
 
     baseSeed = 2026100814;
 
@@ -49,8 +41,8 @@ function results = simulate_DGP3c_cubic_adaptive_probit_interaction_30_075()
     gMin = -121/162;
     gMax = 1;
 
-    MC     = 1000;
-    Rperm  = 299;
+    MC = opt.MC;
+    Rperm = opt.Rperm;
     level  = 0.05;
 
     cfg = struct( ...
@@ -59,7 +51,7 @@ function results = simulate_DGP3c_cubic_adaptive_probit_interaction_30_075()
         'M2Fraction', 0.25, ...
         'Rperm', Rperm);
 
-    fprintf('DGP 3c: misspecified cubic perturbation, adaptive quadratic-probit dCov power (training tails 30%% / 7.5%%)\n');
+    fprintf('DGP 4: misspecified cubic perturbation, adaptive quadratic-probit dCov power (training tails 30%% / 7.5%%)\n');
     fprintf('g=[X1*X2+0.5*(X2^2-X1^2)+(delta/2)*(X1^3+X2^3)]/(1+delta), delta=%.2f\n',delta);
     fprintf('predictors=(X1,X1^2,X2,X2^2,X1*X2); cubic terms omitted; M1=30%%, M2=7.5%% of training\n');
     fprintf('MC=%d, permutations=%d\n\n',MC,Rperm);
@@ -104,7 +96,8 @@ function results = simulate_DGP3c_cubic_adaptive_probit_interaction_30_075()
 
                 rejected   = false(MC,1);
                 pvalues    = NaN(MC,1);
-                failed     = false(MC,1);
+                failed = false(MC,1);
+                errText = cell(MC,1);
                 w1Rep      = NaN(MC,1);
                 w2Rep      = NaN(MC,1);
                 devRep     = NaN(MC,1);
@@ -114,7 +107,7 @@ function results = simulate_DGP3c_cubic_adaptive_probit_interaction_30_075()
 
                 fprintf('Running n=%d, k=%d, theta=%.2f ...\n',n,k,theta);
 
-                parfor rep = 1:MC
+                parfor (rep = 1:MC, numWorkers)
                     rng(baseSeed + 100000*designID + rep,'twister');
 
                     X1 = 2*rand(n,1)-1;
@@ -126,7 +119,7 @@ function results = simulate_DGP3c_cubic_adaptive_probit_interaction_30_075()
                     g = (h0 + (delta/2).*(X1.^3 + X2.^3))./(1 + delta);
                     alpha = 2.*exp(theta.*g);
                     if any(alpha<=0)
-                        error('DGP 3c cubic design generated a nonpositive tail exponent.');
+                        error('DGP 4 cubic design generated a nonpositive tail exponent.');
                     end
                     Y = U.^(-1./alpha);
                     X = [X1,X2];
@@ -141,11 +134,15 @@ function results = simulate_DGP3c_cubic_adaptive_probit_interaction_30_075()
                         betaRep(rep,:) = info.probit_beta.';
                         scoreSdRep(rep) = info.score_sd;
                         localWRep(rep,:) = info.local_w.';
-                    catch
+                    catch ME
                         failed(rep) = true;
+                        errText{rep} = ME.message;
                     end
                 end
 
+                if any(failed)
+                    warning('%d replications failed. First message: %s',sum(failed),errText{find(failed,1)});
+                end
                 used = ~failed & isfinite(pvalues);
                 nUsed = sum(used);
                 mTrain = floor(cfg.trainFraction*n);
@@ -206,8 +203,8 @@ function results = simulate_DGP3c_cubic_adaptive_probit_interaction_30_075()
         'permutations','nominal_level'});
 
     disp(results);
-    writetable(results,'DGP3c_cubic_dcov_adaptive_probit_interaction_30_075_summary.xlsx','Sheet','Summary');
-    writetable(results,'DGP3c_cubic_dcov_adaptive_probit_interaction_30_075_results.csv');
+    writetable(results,'DGP4_dcov_adaptive_probit_30_075_summary.xlsx','Sheet','Summary');
+    writetable(results,'DGP4_dcov_adaptive_probit_30_075_results.csv');
 
     settings = table( ...
         MC, Rperm, level, numWorkers, baseSeed, ...
@@ -217,12 +214,13 @@ function results = simulate_DGP3c_cubic_adaptive_probit_interaction_30_075()
         'parallel_workers','base_seed','training_fraction', ...
         'M1_fraction_of_training','M2_fraction_of_M1','delta'});
 
-    writetable(settings,'DGP3c_cubic_dcov_adaptive_probit_interaction_30_075_summary.xlsx','Sheet','Settings');
+    writetable(settings,'DGP4_dcov_adaptive_probit_30_075_summary.xlsx','Sheet','Settings');
 
-    save('DGP3c_cubic_dcov_adaptive_probit_interaction_30_075_replications.mat', ...
+    save('DGP4_dcov_adaptive_probit_30_075_replications.mat', ...
         'replications','results','settings','nList','kByN','thetaList', ...
         'MC','Rperm','level','cfg','numWorkers','baseSeed','delta','gMin','gMax','-v7.3');
 
+    if ~opt.MakePlots, return; end
     figure;
     hold on;
     for in = 1:numel(nList)
@@ -237,7 +235,7 @@ function results = simulate_DGP3c_cubic_adaptive_probit_interaction_30_075()
     yline(level,'--','Nominal 5%','LineWidth',1.1);
     xlabel('\theta');
     ylabel('Rejection probability');
-    title('DGP 3c: cubic-perturbed interaction, adaptive quadratic-probit dCov power (30% / 7.5%)');
+    title('DGP 4: cubic-perturbed interaction, adaptive quadratic-probit dCov power (30% / 7.5%)');
     legend('Location','best');
     grid on;
     hold off;

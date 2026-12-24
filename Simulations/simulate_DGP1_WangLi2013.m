@@ -1,5 +1,5 @@
-function results = simulate_DGP1_beta1_WangLi2013()
-% SIMULATE_DGP1_BETA1_WANGLI2013
+function results = simulate_DGP1_WangLi2013(varargin)
+% SIMULATE_DGP1_WANGLI2013
 % Monte Carlo size experiment for the Wang-Li (2013) test of a constant
 % extreme-value index, under the SAME DGP 1 used for the dCov simulations.
 %
@@ -95,28 +95,21 @@ function results = simulate_DGP1_beta1_WangLi2013()
 % one-dimensional convex minimization in b1.
 %
 % OUTPUT FILES:
-%   DGP1_beta1_WangLi2013_summary.xlsx
-%   DGP1_beta1_WangLi2013_results.csv
-%   DGP1_beta1_WangLi2013_replications.mat
+%   DGP1_WangLi2013_summary.xlsx
+%   DGP1_WangLi2013_results.csv
+%   DGP1_WangLi2013_replications.mat
 
 %% User settings
 
-numWorkers = 8;
-pool = gcp('nocreate');
-if isempty(pool)
-    parpool('local', numWorkers);
-elseif pool.NumWorkers ~= numWorkers
-    delete(pool);
-    parpool('local', numWorkers);
-end
-
+opt = simulation_run_options(varargin{:});
+numWorkers = simulation_pool(opt.NumWorkers);
 baseSeed = 20260914;
 
 nList = [2000, 5000];
 kByN  = [100,  50; ...
          200, 100];
 
-MC       = 1000;
+MC = opt.MC;
 level    = 0.05;
 etaTrunc = 0.1;     % Wang-Li empirical choice
 doRearrangement = true;
@@ -196,7 +189,7 @@ for in = 1:numel(nList)
         fprintf('Running n = %d, k = %d (%d QR fits/rep) ...\n', ...
             n, k, nQR);
 
-        parfor rep = 1:MC
+        parfor (rep = 1:MC, numWorkers)
 
             rng(baseSeed + 100000*designID + rep, 'twister');
 
@@ -386,11 +379,11 @@ results = table( ...
 disp(results);
 
 writetable(results, ...
-    'DGP1_beta1_WangLi2013_summary.xlsx', ...
+    'DGP1_WangLi2013_summary.xlsx', ...
     'Sheet', 'Summary');
 
 writetable(results, ...
-    'DGP1_beta1_WangLi2013_results.csv');
+    'DGP1_WangLi2013_results.csv');
 
 settings = table( ...
     MC, level, etaTrunc, numWorkers, baseSeed, doRearrangement, ...
@@ -399,16 +392,17 @@ settings = table( ...
         'parallel_workers', 'base_seed', 'rearrangement'});
 
 writetable(settings, ...
-    'DGP1_beta1_WangLi2013_summary.xlsx', ...
+    'DGP1_WangLi2013_summary.xlsx', ...
     'Sheet', 'Settings');
 
-save('DGP1_beta1_WangLi2013_replications.mat', ...
+save('DGP1_WangLi2013_replications.mat', ...
     'replications', 'results', 'settings', ...
     'nList', 'kByN', 'MC', 'level', 'etaTrunc', ...
     'numWorkers', 'baseSeed', 'doRearrangement', '-v7.3');
 
 %% Plot empirical size
 
+if ~opt.MakePlots, return; end
 figure;
 hold on;
 

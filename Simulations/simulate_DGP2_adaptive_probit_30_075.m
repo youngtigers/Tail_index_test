@@ -1,4 +1,4 @@
-function results = simulate_DGP2_adaptive_probit_30_075()
+function results = simulate_DGP2_adaptive_probit_30_075(varargin)
 % SIMULATE_DGP2_ADAPTIVE_PROBIT_30_075
 % DGP 2: adaptive locally balanced dCov test using a two-threshold
 % quadratic probit score.
@@ -12,20 +12,12 @@ function results = simulate_DGP2_adaptive_probit_30_075()
     thisDir = fileparts(mfilename('fullpath'));
     addpath(thisDir);
 
-    numWorkers = 8;
-    pool = gcp('nocreate');
-    if isempty(pool)
-        pool = parpool('local', numWorkers);
-    elseif pool.NumWorkers ~= numWorkers
-        delete(pool);
-        pool = parpool('local', numWorkers);
-    end
-
+    opt = simulation_run_options(varargin{:});
+    numWorkers = simulation_pool(opt.NumWorkers);
     helperFile = fullfile(thisDir, 'adaptive_balanced_dcov_probit_second_order.m');
     if exist(helperFile, 'file') ~= 2
         error('adaptive_balanced_dcov_probit_second_order.m must be in the same folder.');
     end
-    addAttachedFiles(pool, helperFile);
 
     baseSeed = 2026100812;
 
@@ -34,8 +26,8 @@ function results = simulate_DGP2_adaptive_probit_30_075()
              200, 100];
     cList = [0, 1, 2, 4];
 
-    MC     = 1000;
-    Rperm  = 299;
+    MC = opt.MC;
+    Rperm = opt.Rperm;
     level  = 0.05;
 
     cfg = struct( ...
@@ -89,7 +81,8 @@ function results = simulate_DGP2_adaptive_probit_30_075()
 
                 rejected   = false(MC,1);
                 pvalues    = NaN(MC,1);
-                failed     = false(MC,1);
+                failed = false(MC,1);
+                errText = cell(MC,1);
                 w1Rep      = NaN(MC,1);
                 w2Rep      = NaN(MC,1);
                 devRep     = NaN(MC,1);
@@ -99,7 +92,7 @@ function results = simulate_DGP2_adaptive_probit_30_075()
 
                 fprintf('Running n=%d, k=%d, c=%.1f ...\n',n,k,c);
 
-                parfor rep = 1:MC
+                parfor (rep = 1:MC, numWorkers)
                     rng(baseSeed + 100000*designID + rep,'twister');
 
                     X = 2*rand(n,1)-1;
@@ -125,11 +118,15 @@ function results = simulate_DGP2_adaptive_probit_30_075()
                         betaRep(rep,:) = info.probit_beta.';
                         scoreSdRep(rep) = info.score_sd;
                         localWRep(rep,:) = info.local_w.';
-                    catch
+                    catch ME
                         failed(rep) = true;
+                        errText{rep} = ME.message;
                     end
                 end
 
+                if any(failed)
+                    warning('%d replications failed. First message: %s',sum(failed),errText{find(failed,1)});
+                end
                 used = ~failed & isfinite(pvalues);
                 nUsed = sum(used);
                 mTrain = floor(cfg.trainFraction*n);
@@ -205,6 +202,7 @@ function results = simulate_DGP2_adaptive_probit_30_075()
         'replications','results','settings','nList','kByN','cList', ...
         'MC','Rperm','level','cfg','numWorkers','baseSeed','-v7.3');
 
+    if ~opt.MakePlots, return; end
     figure;
     hold on;
     for in = 1:numel(nList)

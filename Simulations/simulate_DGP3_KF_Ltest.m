@@ -1,4 +1,4 @@
-function results = simulate_DGP3_KF_Ltest()
+function results = simulate_DGP3_KF_Ltest(varargin)
 % SIMULATE_DGP3_KF_LTEST
 % DGP 3: Kinsvater-Fried (2017) L-test with two covariates.
 %
@@ -37,15 +37,8 @@ function results = simulate_DGP3_KF_Ltest()
 %   DGP3_KF_Ltest_replications.mat
 
 %% Settings
-numWorkers=48;
-pool=gcp('nocreate');
-if isempty(pool)
-    parpool('local',numWorkers);
-elseif pool.NumWorkers~=numWorkers
-    delete(pool);
-    parpool('local',numWorkers);
-end
-
+opt = simulation_run_options(varargin{:});
+numWorkers = simulation_pool(opt.NumWorkers);
 baseSeed=20260914;
 
 nList=[2000,5000];
@@ -53,7 +46,7 @@ kByN=[100,50; ...
       200,100];
 thetaList=[0,0.15,0.30,0.45];
 
-MC=1000;
+MC = opt.MC;
 level=0.05;
 
 ell=20;
@@ -119,7 +112,7 @@ for in=1:numel(nList)
 
             fprintf('Running n=%d, k=%d, theta=%.2f ...\n',n,k,theta);
 
-            parfor rep=1:MC
+            parfor (rep = 1:MC, numWorkers)
                 rng(baseSeed+100000*designID+rep,'twister');
 
                 % ----- Generate DGP 3 -----
@@ -311,6 +304,7 @@ save('DGP3_KF_Ltest_replications.mat', ...
     'numWorkers','baseSeed','-v7.3');
 
 %% Plot
+if ~opt.MakePlots, return; end
 figure;
 hold on;
 for in=1:numel(nList)

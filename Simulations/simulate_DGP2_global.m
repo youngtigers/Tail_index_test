@@ -1,5 +1,5 @@
-function results = simulate_DGP2()
-% SIMULATE_DGP2_DCOV_ORDERSTAT
+function results = simulate_DGP2_global(varargin)
+% SIMULATE_DGP2_GLOBAL
 % DGP 2: scalar local alternatives, proposed dCov test.
 %
 % X ~ Unif[-1,1]
@@ -30,20 +30,13 @@ function results = simulate_DGP2()
 %   c = 0,1,2,4
 %
 % Outputs:
-%   DGP2_dcov_orderstat_summary.xlsx
-%   DGP2_dcov_orderstat_results.csv
-%   DGP2_dcov_orderstat_replications.mat
+%   DGP2_dcov_global_summary.xlsx
+%   DGP2_dcov_global_results.csv
+%   DGP2_dcov_global_replications.mat
 
 %% User settings
-numWorkers = 48;
-pool = gcp('nocreate');
-if isempty(pool)
-    parpool('local', numWorkers);
-elseif pool.NumWorkers ~= numWorkers
-    delete(pool);
-    parpool('local', numWorkers);
-end
-
+opt = simulation_run_options(varargin{:});
+numWorkers = simulation_pool(opt.NumWorkers);
 baseSeed = 20260914;
 
 nList = [2000, 5000];
@@ -51,8 +44,8 @@ kByN  = [100,  50; ...
          200, 100];
 cList = [0, 1, 2, 4];
 
-MC    = 1000;
-Rperm = 299;
+MC = opt.MC;
+Rperm = opt.Rperm;
 level = 0.05;
 
 fprintf('DGP 2: proposed dCov test with order-statistic threshold\n');
@@ -97,7 +90,7 @@ for in = 1:numel(nList)
 
             fprintf('Running n=%d, k=%d, c=%.1f ...\n', n, k, c);
 
-            parfor rep = 1:MC
+            parfor (rep = 1:MC, numWorkers)
                 rng(baseSeed + 100000*designID + rep, 'twister');
 
                 % ----- Generate DGP 2 -----
@@ -168,19 +161,20 @@ results = table( ...
 
 disp(results);
 
-writetable(results, 'DGP2_dcov_orderstat_summary.xlsx', 'Sheet', 'Summary');
-writetable(results, 'DGP2_dcov_orderstat_results.csv');
+writetable(results, 'DGP2_dcov_global_summary.xlsx', 'Sheet', 'Summary');
+writetable(results, 'DGP2_dcov_global_results.csv');
 
 settings = table(MC, Rperm, level, numWorkers, baseSeed, ...
     'VariableNames', {'MC_replications','permutations','nominal_level', ...
                       'parallel_workers','base_seed'});
-writetable(settings, 'DGP2_dcov_orderstat_summary.xlsx', 'Sheet', 'Settings');
+writetable(settings, 'DGP2_dcov_global_summary.xlsx', 'Sheet', 'Settings');
 
-save('DGP2_dcov_orderstat_replications.mat', ...
+save('DGP2_dcov_global_replications.mat', ...
     'replications','results','settings','nList','kByN','cList', ...
     'MC','Rperm','level','numWorkers','baseSeed','-v7.3');
 
 %% Plot power
+if ~opt.MakePlots, return; end
 figure;
 hold on;
 for in = 1:numel(nList)

@@ -1,4 +1,4 @@
-function results = simulate_DGP3_WangLi2013()
+function results = simulate_DGP3_WangLi2013(varargin)
 % SIMULATE_DGP3_WANGLI2013
 % DGP 3: Wang and Li (2013) constant-EVI test with two covariates.
 %
@@ -41,15 +41,8 @@ function results = simulate_DGP3_WangLi2013()
 %   DGP3_WangLi2013_replications.mat
 
 %% Settings
-numWorkers=48;
-pool=gcp('nocreate');
-if isempty(pool)
-    parpool('local',numWorkers);
-elseif pool.NumWorkers~=numWorkers
-    delete(pool);
-    parpool('local',numWorkers);
-end
-
+opt = simulation_run_options(varargin{:});
+numWorkers = simulation_pool(opt.NumWorkers);
 baseSeed=20260914;
 
 nList=[2000,5000];
@@ -57,7 +50,7 @@ kByN=[100,50; ...
       200,100];
 thetaList=[0,0.15,0.30,0.45];
 
-MC=1000;
+MC = opt.MC;
 level=0.05;
 etaTrunc=0.1;
 doRearrangement=true;
@@ -122,7 +115,7 @@ for in=1:numel(nList)
             fprintf('Running n=%d, k=%d, theta=%.2f (%d QR fits/rep) ...\n', ...
                 n,k,theta,nQR);
 
-            parfor rep=1:MC
+            parfor (rep = 1:MC, numWorkers)
                 rng(baseSeed+100000*designID+rep,'twister');
 
                 % ----- Generate DGP 3 -----
@@ -270,6 +263,7 @@ save('DGP3_WangLi2013_replications.mat', ...
     'doRearrangement','-v7.3');
 
 %% Plot
+if ~opt.MakePlots, return; end
 figure;
 hold on;
 for in=1:numel(nList)

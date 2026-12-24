@@ -9,8 +9,8 @@ function [pval, info] = adaptive_balanced_dcov_probit_interaction_test(X, Y, k, 
 %   k   : exact total number of inference-sample tail observations retained
 %   cfg : structure with fields
 %         .trainFraction  (default 1/5)
-%         .M1Fraction     (default 1/4 of training size)
-%         .M2Fraction     (default 1/2 of M1)
+%         .M1Fraction     (default 0.30 of training size)
+%         .M2Fraction     (default 0.25 of M1)
 %         .Rperm          number of random permutations (default 299)
 %
 % PROCEDURE
@@ -22,7 +22,7 @@ function [pval, info] = adaptive_balanced_dcov_probit_interaction_test(X, Y, k, 
 %
 %        Pr(D=1|X,Y>w1) = Phi(b0 + quadratic main effects + pairwise interactions).
 %
-%      For the bivariate DGP 3b design, the regressors are
+%      For bivariate designs, the regressors are
 %      (X1,X1^2,X2,X2^2,X1*X2).
 %   4. Predict the probit probability on the inference sample, rank the
 %      observations by this score, and split them into two equal-size cells.
@@ -194,8 +194,8 @@ end
 function cfg = fill_defaults(cfg)
     defaults = struct( ...
         'trainFraction', 1/5, ...
-        'M1Fraction', 1/4, ...
-        'M2Fraction', 1/2, ...
+        'M1Fraction', 0.30, ...
+        'M2Fraction', 0.25, ...
         'Rperm', 299);
 
     names = fieldnames(defaults);

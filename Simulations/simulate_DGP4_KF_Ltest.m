@@ -1,8 +1,8 @@
-function results = simulate_DGP3c_cubic_KF_Ltest()
-% SIMULATE_DGP3C_CUBIC_KF_LTEST
-% Monte Carlo for Kinsvater-Fried (2017) under DGP 3c, a cubic-perturbed rotated interaction alternative.
+function results = simulate_DGP4_KF_Ltest(varargin)
+% SIMULATE_DGP4_KF_LTEST
+% Monte Carlo for Kinsvater-Fried (2017) under DGP 4, a cubic-perturbed rotated interaction alternative.
 %
-% DGP 3c:
+% DGP 4:
 %   X1,X2 iid ~ Unif[-1,1]
 %   h0(X1,X2) = X1*X2 + 0.5*(X2^2-X1^2)
 %   delta = 0.5
@@ -12,7 +12,7 @@ function results = simulate_DGP3c_cubic_KF_Ltest()
 %   Y=U^(-1/alpha_theta(X)).
 %
 % The Kinsvater-Fried working regression intentionally uses only the
-% two linear main effects X1 and X2, exactly as in the DGP 3b comparison.
+% two linear main effects X1 and X2, exactly as in the DGP 3 comparison.
 %
 % Implementation:
 %   - target tail size k
@@ -27,20 +27,13 @@ function results = simulate_DGP3c_cubic_KF_Ltest()
 %   MC=1000
 %
 % Outputs:
-%   DGP3c_cubic_KF_Ltest_summary.xlsx
-%   DGP3c_cubic_KF_Ltest_results.csv
-%   DGP3c_cubic_KF_Ltest_replications.mat
+%   DGP4_KF_Ltest_summary.xlsx
+%   DGP4_KF_Ltest_results.csv
+%   DGP4_KF_Ltest_replications.mat
 
 %% Settings
-numWorkers=8;
-pool=gcp('nocreate');
-if isempty(pool)
-    parpool('local',numWorkers);
-elseif pool.NumWorkers~=numWorkers
-    delete(pool);
-    parpool('local',numWorkers);
-end
-
+opt = simulation_run_options(varargin{:});
+numWorkers = simulation_pool(opt.NumWorkers);
 baseSeed=2026100814;
 
 nList=[2000,5000];
@@ -49,7 +42,7 @@ kByN=[100,50; ...
 thetaList=[0,0.5,1.0,1.5];
 delta=0.5;
 
-MC=1000;
+MC = opt.MC;
 level=0.05;
 
 ell=20;
@@ -65,7 +58,7 @@ end
 wOpt=Ainv1/(oneVec'*Ainv1);
 aWeight=wOpt'*A*wOpt;
 
-fprintf('DGP 3c: Kinsvater-Fried L-test, cubic-perturbed rotated interaction\n');
+fprintf('DGP 4: Kinsvater-Fried L-test, cubic-perturbed rotated interaction\n');
 fprintf('Joint test of X1 and X2 linear main-effect EVI slopes\n');
 fprintf('MC=%d\n\n',MC);
 
@@ -115,10 +108,10 @@ for in=1:numel(nList)
 
             fprintf('Running n=%d, k=%d, theta=%.2f ...\n',n,k,theta);
 
-            parfor rep=1:MC
+            parfor (rep = 1:MC, numWorkers)
                 rng(baseSeed+100000*designID+rep,'twister');
 
-                % ----- Generate DGP 3c -----
+                % ----- Generate DGP 4 -----
                 X1=2*rand(n,1)-1;
                 X2=2*rand(n,1)-1;
                 X=[X1,X2];
@@ -292,15 +285,15 @@ results=table( ...
 
 disp(results);
 
-writetable(results,'DGP3c_cubic_KF_Ltest_summary.xlsx','Sheet','Summary');
-writetable(results,'DGP3c_cubic_KF_Ltest_results.csv');
+writetable(results,'DGP4_KF_Ltest_summary.xlsx','Sheet','Summary');
+writetable(results,'DGP4_KF_Ltest_results.csv');
 
 settings=table(MC,level,numWorkers,baseSeed,ell,delta, ...
     'VariableNames', {'MC_replications','nominal_level', ...
     'parallel_workers','base_seed','L_probabilities','delta'});
-writetable(settings,'DGP3c_cubic_KF_Ltest_summary.xlsx','Sheet','Settings');
+writetable(settings,'DGP4_KF_Ltest_summary.xlsx','Sheet','Settings');
 
-save('DGP3c_cubic_KF_Ltest_replications.mat', ...
+save('DGP4_KF_Ltest_replications.mat', ...
     'replications','results','settings','nList','kByN','thetaList', ...
     'MC','level','pGrid','wOpt','A','aWeight', ...
     'numWorkers','baseSeed','delta','-v7.3');

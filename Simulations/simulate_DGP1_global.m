@@ -1,5 +1,5 @@
-function results = simulate_DGP1_beta1_global()
-% SIMULATE_DGP1_BETA1_GLOBAL
+function results = simulate_DGP1_global(varargin)
+% SIMULATE_DGP1_GLOBAL
 % Monte Carlo size experiment for DGP 1 (Hall-type null with beta = 1),
 % using an INTERMEDIATE ORDER-STATISTIC threshold.
 %
@@ -52,9 +52,9 @@ function results = simulate_DGP1_beta1_global()
 %             summaries for each (n,k) design.
 %
 % The script writes:
-%   DGP1_beta1_dcov_orderstat_summary.xlsx
-%   DGP1_beta1_dcov_orderstat_results.csv
-%   DGP1_beta1_dcov_orderstat_replications.mat
+%   DGP1_dcov_global_summary.xlsx
+%   DGP1_dcov_global_results.csv
+%   DGP1_dcov_global_replications.mat
 %
 % NOTE:
 %   This file revises the dCov implementation and threshold choice only.
@@ -65,15 +65,8 @@ function results = simulate_DGP1_beta1_global()
 %% User settings
 
 % Parallel computing
-numWorkers = 8;
-pool = gcp('nocreate');
-if isempty(pool)
-    parpool('local', numWorkers);
-elseif pool.NumWorkers ~= numWorkers
-    delete(pool);
-    parpool('local', numWorkers);
-end
-
+opt = simulation_run_options(varargin{:});
+numWorkers = simulation_pool(opt.NumWorkers);
 baseSeed = 20260914;
 
 nList = [2000, 5000];
@@ -83,8 +76,8 @@ nList = [2000, 5000];
 kByN = [100,  50; ...
         200, 100];
 
-MC    = 1000;     % final Monte Carlo replications
-Rperm = 299;      % final random permutations
+MC = opt.MC;     % final Monte Carlo replications
+Rperm = opt.Rperm;      % final random permutations
 level = 0.05;     % nominal test size
 
 fprintf('DGP 1: Hall-type null, alpha0 = 2, beta = 1\n');
@@ -130,7 +123,7 @@ for in = 1:numel(nList)
 
         fprintf('Running n = %d, k = %d ...\n', n, k);
 
-        parfor rep = 1:MC
+        parfor (rep = 1:MC, numWorkers)
 
             % Reproducible replication-specific seed.
             rng(baseSeed + 100000*designID + rep, 'twister');
@@ -222,11 +215,11 @@ results = table( ...
 disp(results);
 
 writetable(results, ...
-    'DGP1_beta1_dcov_orderstat_summary.xlsx', ...
+    'DGP1_dcov_global_summary.xlsx', ...
     'Sheet', 'Summary');
 
 writetable(results, ...
-    'DGP1_beta1_dcov_orderstat_results.csv');
+    'DGP1_dcov_global_results.csv');
 
 settings = table( ...
     MC, Rperm, level, numWorkers, baseSeed, ...
@@ -235,16 +228,17 @@ settings = table( ...
         'nominal_level', 'parallel_workers', 'base_seed'});
 
 writetable(settings, ...
-    'DGP1_beta1_dcov_orderstat_summary.xlsx', ...
+    'DGP1_dcov_global_summary.xlsx', ...
     'Sheet', 'Settings');
 
-save('DGP1_beta1_dcov_orderstat_replications.mat', ...
+save('DGP1_dcov_global_replications.mat', ...
     'replications', 'results', 'settings', ...
     'nList', 'kByN', 'MC', 'Rperm', 'level', ...
     'numWorkers', 'baseSeed', '-v7.3');
 
 %% Plot empirical size
 
+if ~opt.MakePlots, return; end
 figure;
 hold on;
 

@@ -1,6 +1,6 @@
-function results = simulate_DGP3a_adaptive_probit_interaction_30_075()
-% SIMULATE_DGP3A_ADAPTIVE_PROBIT_INTERACTION_30_075
-% DGP 3a has X1,X2 iid Unif[-1,1], alpha_theta(X)=2*exp(theta*X1), and kappa(X)=exp(X2/2).
+function results = simulate_DGP3_adaptive_probit_30_075(varargin)
+% SIMULATE_DGP3_ADAPTIVE_PROBIT_30_075
+% DGP 3 has X1,X2 iid Unif[-1,1], alpha_theta(X)=2*exp(theta*X1), and kappa(X)=exp(X2/2).
 %
 % The training probit uses the generic second-order basis
 % X1, X1^2, X2, X2^2, and X1*X2.
@@ -8,20 +8,12 @@ function results = simulate_DGP3a_adaptive_probit_interaction_30_075()
     thisDir = fileparts(mfilename('fullpath'));
     addpath(thisDir);
 
-    numWorkers = 8;
-    pool = gcp('nocreate');
-    if isempty(pool)
-        pool = parpool('local', numWorkers);
-    elseif pool.NumWorkers ~= numWorkers
-        delete(pool);
-        pool = parpool('local', numWorkers);
-    end
-
+    opt = simulation_run_options(varargin{:});
+    numWorkers = simulation_pool(opt.NumWorkers);
     helperFile = fullfile(thisDir, 'adaptive_balanced_dcov_probit_second_order.m');
     if exist(helperFile, 'file') ~= 2
         error('adaptive_balanced_dcov_probit_second_order.m must be in the same folder.');
     end
-    addAttachedFiles(pool, helperFile);
 
     baseSeed = 2026100813;
 
@@ -30,8 +22,8 @@ function results = simulate_DGP3a_adaptive_probit_interaction_30_075()
              200, 100];
     thetaList = [0,0.15,0.30,0.45];
 
-    MC     = 1000;
-    Rperm  = 299;
+    MC = opt.MC;
+    Rperm = opt.Rperm;
     level  = 0.05;
 
     cfg = struct( ...
@@ -40,7 +32,7 @@ function results = simulate_DGP3a_adaptive_probit_interaction_30_075()
         'M2Fraction', 0.25, ...
         'Rperm', Rperm);
 
-    fprintf('DGP 3a: adaptive quadratic-interaction probit dCov power\n');
+    fprintf('DGP 3: adaptive quadratic-interaction probit dCov power\n');
     fprintf('predictors=(X1,X1^2,X2,X2^2,X1*X2); n = 2000, 5000 only\n');
     fprintf('Training: 20%% split; M1=30%% of training; M2=7.5%% of training\n');
     fprintf('MC=%d, permutations=%d\n\n',MC,Rperm);
@@ -85,7 +77,8 @@ function results = simulate_DGP3a_adaptive_probit_interaction_30_075()
 
                 rejected   = false(MC,1);
                 pvalues    = NaN(MC,1);
-                failed     = false(MC,1);
+                failed = false(MC,1);
+                errText = cell(MC,1);
                 w1Rep      = NaN(MC,1);
                 w2Rep      = NaN(MC,1);
                 devRep     = NaN(MC,1);
@@ -95,7 +88,7 @@ function results = simulate_DGP3a_adaptive_probit_interaction_30_075()
 
                 fprintf('Running n=%d, k=%d, theta=%.2f ...\n',n,k,theta);
 
-                parfor rep = 1:MC
+                parfor (rep = 1:MC, numWorkers)
                     rng(baseSeed + 100000*designID + rep,'twister');
 
                     X1 = 2*rand(n,1)-1;
@@ -118,11 +111,15 @@ function results = simulate_DGP3a_adaptive_probit_interaction_30_075()
                         betaRep(rep,:) = info.probit_beta.';
                         scoreSdRep(rep) = info.score_sd;
                         localWRep(rep,:) = info.local_w.';
-                    catch
+                    catch ME
                         failed(rep) = true;
+                        errText{rep} = ME.message;
                     end
                 end
 
+                if any(failed)
+                    warning('%d replications failed. First message: %s',sum(failed),errText{find(failed,1)});
+                end
                 used = ~failed & isfinite(pvalues);
                 nUsed = sum(used);
                 mTrain = floor(cfg.trainFraction*n);
@@ -183,8 +180,8 @@ function results = simulate_DGP3a_adaptive_probit_interaction_30_075()
         'permutations','nominal_level'});
 
     disp(results);
-    writetable(results,'DGP3a_dcov_adaptive_probit_interaction_30_075_summary.xlsx','Sheet','Summary');
-    writetable(results,'DGP3a_dcov_adaptive_probit_interaction_30_075_results.csv');
+    writetable(results,'DGP3_dcov_adaptive_probit_30_075_summary.xlsx','Sheet','Summary');
+    writetable(results,'DGP3_dcov_adaptive_probit_30_075_results.csv');
 
     settings = table( ...
         MC, Rperm, level, numWorkers, baseSeed, ...
@@ -194,12 +191,13 @@ function results = simulate_DGP3a_adaptive_probit_interaction_30_075()
         'parallel_workers','base_seed','training_fraction', ...
         'M1_fraction_of_training','M2_fraction_of_M1'});
 
-    writetable(settings,'DGP3a_dcov_adaptive_probit_interaction_30_075_summary.xlsx','Sheet','Settings');
+    writetable(settings,'DGP3_dcov_adaptive_probit_30_075_summary.xlsx','Sheet','Settings');
 
-    save('DGP3a_dcov_adaptive_probit_interaction_30_075_replications.mat', ...
+    save('DGP3_dcov_adaptive_probit_30_075_replications.mat', ...
         'replications','results','settings','nList','kByN','thetaList', ...
         'MC','Rperm','level','cfg','numWorkers','baseSeed','-v7.3');
 
+    if ~opt.MakePlots, return; end
     figure;
     hold on;
     for in = 1:numel(nList)
@@ -214,7 +212,7 @@ function results = simulate_DGP3a_adaptive_probit_interaction_30_075()
     yline(level,'--','Nominal 5%','LineWidth',1.1);
     xlabel('\theta');
     ylabel('Rejection probability');
-    title('DGP 3a: adaptive quadratic-interaction probit dCov power');
+    title('DGP 3: adaptive quadratic-interaction probit dCov power');
     legend('Location','best');
     grid on;
     hold off;
